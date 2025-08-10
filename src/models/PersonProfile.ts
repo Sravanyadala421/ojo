@@ -29,6 +29,31 @@ interface IEducation {
   gpa?: number;
   honors?: string[];
   description?: string;
+  // Enhanced source attribution fields
+  source?: string;
+  sourceUrl?: string;
+  confidence?: number;
+  sources?: string[];
+  sourceAttribution?: {
+    source: string;
+    url?: string;
+    fetchedAt: Date;
+    dataPoint: string;
+    credibilityScore: number;
+  };
+  sourceAttributions?: Array<{
+    source: string;
+    url?: string;
+    fetchedAt: Date;
+    dataPoint: string;
+    credibilityScore: number;
+  }>;
+  conflictResolution?: {
+    hasConflicts: boolean;
+    alternativeVersions: any[];
+    resolutionMethod: string;
+    resolvedAt: Date;
+  };
 }
 
 // Career milestone sub-schema
@@ -48,6 +73,31 @@ interface ICareerMilestone {
     date: Date;
     description?: string;
   }>;
+  // Enhanced source attribution fields
+  source?: string;
+  sourceUrl?: string;
+  confidence?: number;
+  sources?: string[];
+  sourceAttribution?: {
+    source: string;
+    url?: string;
+    fetchedAt: Date;
+    dataPoint: string;
+    credibilityScore: number;
+  };
+  sourceAttributions?: Array<{
+    source: string;
+    url?: string;
+    fetchedAt: Date;
+    dataPoint: string;
+    credibilityScore: number;
+  }>;
+  conflictResolution?: {
+    hasConflicts: boolean;
+    alternativeVersions: any[];
+    resolutionMethod: string;
+    resolvedAt: Date;
+  };
 }
 
 // Achievement sub-schema
@@ -64,6 +114,32 @@ interface IAchievement {
     title: string;
     source: string;
   }>;
+  // Enhanced source attribution fields
+  source?: string;
+  sourceUrl?: string;
+  confidence?: number;
+  sources?: string[];
+  sourceAttribution?: {
+    source: string;
+    url?: string;
+    fetchedAt: Date;
+    dataPoint: string;
+    credibilityScore: number;
+  };
+  sourceAttributions?: Array<{
+    source: string;
+    url?: string;
+    fetchedAt: Date;
+    dataPoint: string;
+    credibilityScore: number;
+  }>;
+  conflictResolution?: {
+    hasConflicts: boolean;
+    alternativeVersions: any[];
+    resolutionMethod: string;
+    resolvedAt: Date;
+  };
+  metadata?: any;
 }
 
 // Data source tracking
@@ -73,6 +149,39 @@ interface IDataSource {
   fetchedAt: Date;
   confidence: number;
   lastUpdated?: Date;
+}
+
+// Timeline event interface
+interface ITimelineEvent {
+  id: string;
+  sequenceNumber: number;
+  date: Date;
+  type: 'education' | 'career' | 'achievement' | 'personal' | 'other';
+  title: string;
+  description?: string;
+  source: string;
+  confidence: number;
+  sourceAttribution: {
+    source: string;
+    url?: string;
+    fetchedAt: Date;
+    dataPoint: string;
+  };
+  sources?: string[];
+  sourceAttributions?: Array<{
+    source: string;
+    url?: string;
+    fetchedAt: Date;
+    dataPoint: string;
+  }>;
+  conflictResolution?: {
+    hasConflicts: boolean;
+    primarySource: string;
+    alternativeVersions: any[];
+    resolutionMethod: string;
+    resolvedAt: Date;
+  };
+  metadata?: any;
 }
 
 // Main PersonProfile interface
@@ -92,6 +201,9 @@ export interface IPersonProfile extends Document {
   
   // Achievements and recognitions
   achievements: IAchievement[];
+  
+  // Timeline of all events
+  timeline?: ITimelineEvent[];
   
   // Data quality and sources
   dataSources: IDataSource[];

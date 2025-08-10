@@ -22,8 +22,12 @@
   "license": "MIT",
   "dependencies": {
     "@types/axios": "^0.9.36",
+    "@types/cheerio": "^0.22.35",
+    "@types/node-cron": "^3.0.11",
+    "@types/uuid": "^10.0.0",
     "axios": "^1.11.0",
     "bcryptjs": "^2.4.3",
+    "cheerio": "^1.1.2",
     "compression": "^1.7.4",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
@@ -33,7 +37,10 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.0.3",
     "morgan": "^1.10.0",
-    "redis": "^4.6.10"
+    "node-cron": "^4.2.1",
+    "redis": "^4.6.10",
+    "robots-parser": "^3.0.1",
+    "uuid": "^11.1.0"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",

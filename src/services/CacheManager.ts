@@ -6,22 +6,38 @@
 import RedisConnection from '../config/redis';
 import { Cache, ICache } from '../models/Cache';
 import { CacheKeys, CACHE_TTL, CacheExpiration } from '../utils/cacheKeys';
-import config from '../config';
 
+/**
+ * Options for cache operations
+ */
 export interface CacheOptions {
+  /** Time to live in seconds */
   ttl?: number;
+  /** Cache priority level */
   priority?: 'low' | 'medium' | 'high' | 'critical';
+  /** Tags for cache invalidation */
   tags?: string[];
+  /** Whether to compress the data */
   compress?: boolean;
+  /** Whether to store in MongoDB as fallback */
   fallbackToMongo?: boolean;
 }
 
+/**
+ * Cache performance statistics
+ */
 export interface CacheStats {
+  /** Number of cache hits */
   hits: number;
+  /** Number of cache misses */
   misses: number;
+  /** Hit rate percentage */
   hitRate: number;
+  /** Total number of cached keys */
   totalKeys: number;
+  /** Memory usage in bytes */
   memoryUsage: number;
+  /** Average response time in milliseconds */
   avgResponseTime: number;
 }
 
@@ -39,8 +55,13 @@ export class CacheManager {
    */
   async get<T>(key: string, options: { fallbackToMongo?: boolean } = {}): Promise<T | null> {
     const startTime = Date.now();
-    
+
     try {
+      // Validate key
+      if (!key || typeof key !== 'string') {
+        throw new Error('Invalid cache key provided');
+      }
+
       // Try Redis first
       const redisData = await this.redis.getJson<T>(key);
       if (redisData !== null) {
@@ -72,11 +93,20 @@ export class CacheManager {
    * Set data in cache (Redis and optionally MongoDB)
    */
   async set<T>(
-    key: string, 
-    data: T, 
+    key: string,
+    data: T,
     options: CacheOptions = {}
   ): Promise<boolean> {
     try {
+      // Validate inputs
+      if (!key || typeof key !== 'string') {
+        throw new Error('Invalid cache key provided');
+      }
+
+      if (data === undefined) {
+        throw new Error('Cannot cache undefined value');
+      }
+
       const {
         ttl = CACHE_TTL.MEDIUM,
         priority = 'medium',
@@ -84,6 +114,11 @@ export class CacheManager {
         compress = false,
         fallbackToMongo = true
       } = options;
+
+      // Validate TTL
+      if (ttl <= 0) {
+        throw new Error('TTL must be positive');
+      }
 
       // Store in Redis
       await this.redis.setJson(key, data, ttl);
@@ -129,7 +164,7 @@ export class CacheManager {
   async exists(key: string): Promise<boolean> {
     try {
       const redisExists = await this.redis.exists(key);
-      if (redisExists) return true;
+      if (redisExists > 0) return true;
 
       const mongoExists = await Cache.exists({ key, isActive: true });
       return mongoExists > 0;
@@ -144,12 +179,12 @@ export class CacheManager {
    */
   async getMultiple<T>(keys: string[]): Promise<Map<string, T | null>> {
     const results = new Map<string, T | null>();
-    
+
     // Use pipeline for Redis efficiency
     try {
       const promises = keys.map(key => this.get<T>(key));
       const values = await Promise.all(promises);
-      
+
       keys.forEach((key, index) => {
         results.set(key, values[index]);
       });
@@ -165,14 +200,14 @@ export class CacheManager {
    * Set multiple keys at once
    */
   async setMultiple<T>(
-    entries: Map<string, T>, 
+    entries: Map<string, T>,
     options: CacheOptions = {}
   ): Promise<boolean> {
     try {
       const promises = Array.from(entries.entries()).map(([key, value]) =>
         this.set(key, value, options)
       );
-      
+
       const results = await Promise.all(promises);
       return results.every(result => result);
     } catch (error) {
@@ -191,13 +226,23 @@ export class CacheManager {
       // For Redis, we need to scan for keys matching pattern
       // Note: This is a simplified implementation
       // In production, consider using Redis SCAN for large datasets
-      
+      try {
+        const client = this.redis.getClient();
+        const keys = await client.keys(pattern);
+        if (keys.length > 0) {
+          await client.del(keys);
+          deletedCount += keys.length;
+        }
+      } catch (redisError) {
+        console.warn('Redis pattern deletion failed:', redisError);
+      }
+
       // Delete from MongoDB by pattern
       const mongoResult = await Cache.deleteMany({
-        key: { $regex: pattern.replace('*', '.*') },
+        key: { $regex: pattern.replace(/\*/g, '.*') },
         isActive: true
       });
-      
+
       deletedCount += mongoResult.deletedCount || 0;
 
       return deletedCount;
@@ -212,12 +257,34 @@ export class CacheManager {
    */
   async invalidateByTags(tags: string[]): Promise<number> {
     try {
+      // Find entries with matching tags to get their Redis keys
+      const entries = await Cache.find({
+        tags: { $in: tags },
+        isActive: true
+      }).select('key');
+
+      let deletedCount = 0;
+
+      // Delete from Redis
+      if (entries.length > 0) {
+        try {
+          const client = this.redis.getClient();
+          const keys = entries.map(entry => entry.key);
+          await client.del(keys);
+          deletedCount += keys.length;
+        } catch (redisError) {
+          console.warn('Redis tag deletion failed:', redisError);
+        }
+      }
+
+      // Delete from MongoDB
       const result = await Cache.deleteMany({
         tags: { $in: tags },
         isActive: true
       });
 
-      return result.deletedCount || 0;
+      deletedCount += result.deletedCount || 0;
+      return deletedCount;
     } catch (error) {
       console.error('Cache invalidateByTags error:', error);
       return 0;
@@ -257,9 +324,16 @@ export class CacheManager {
    */
   async getStats(): Promise<CacheStats> {
     try {
-      const redisInfo = await this.redis.getClient().info('memory');
-      const memoryMatch = redisInfo.match(/used_memory:(\d+)/);
-      const memoryUsage = memoryMatch ? parseInt(memoryMatch[1]) : 0;
+      let memoryUsage = 0;
+
+      // Try to get Redis memory info
+      try {
+        const redisInfo = await this.redis.getClient().info('memory');
+        const memoryMatch = redisInfo.match(/used_memory:(\d+)/);
+        memoryUsage = memoryMatch ? parseInt(memoryMatch[1]) : 0;
+      } catch (redisError) {
+        console.warn('Could not get Redis memory info:', redisError);
+      }
 
       const mongoStats = await Cache.getStats();
       const totalKeys = mongoStats[0]?.totalEntries || 0;
@@ -304,6 +378,51 @@ export class CacheManager {
   }
 
   /**
+   * Get cache health status
+   */
+  async getHealthStatus(): Promise<{
+    redis: { status: string; details: any };
+    mongodb: { status: string; details: any };
+    overall: string;
+  }> {
+    try {
+      // Check Redis health
+      const redisHealth = await this.redis.healthCheck();
+
+      // Check MongoDB health by attempting a simple query
+      let mongoHealth;
+      try {
+        const count = await Cache.countDocuments({ isActive: true });
+        mongoHealth = {
+          status: 'healthy',
+          details: { activeEntries: count }
+        };
+      } catch (mongoError) {
+        mongoHealth = {
+          status: 'unhealthy',
+          details: { error: mongoError instanceof Error ? mongoError.message : 'Unknown error' }
+        };
+      }
+
+      const overall = redisHealth.status === 'healthy' && mongoHealth.status === 'healthy'
+        ? 'healthy'
+        : 'degraded';
+
+      return {
+        redis: redisHealth,
+        mongodb: mongoHealth,
+        overall
+      };
+    } catch (error) {
+      return {
+        redis: { status: 'unknown', details: { error: 'Health check failed' } },
+        mongodb: { status: 'unknown', details: { error: 'Health check failed' } },
+        overall: 'unhealthy'
+      };
+    }
+  }
+
+  /**
    * Get cache entry from MongoDB
    */
   private async getFromMongo<T>(key: string): Promise<ICache | null> {
@@ -326,8 +445,8 @@ export class CacheManager {
    * Set cache entry in MongoDB
    */
   private async setInMongo<T>(
-    key: string, 
-    data: T, 
+    key: string,
+    data: T,
     options: {
       ttl: number;
       priority: string;
@@ -386,9 +505,24 @@ export class CacheManager {
    * Schedule cache refresh for background processing
    */
   private async scheduleRefresh(key: string, priority: string): Promise<void> {
-    // This would integrate with a job queue system like Bull or Agenda
-    // For now, we'll just log the refresh request
-    console.log(`Scheduled cache refresh for key: ${key} with priority: ${priority}`);
+    try {
+      // Extract person information from cache key
+      const keyParts = key.split(':');
+      if (keyParts[0] === 'person' && keyParts.length >= 2) {
+        const personId = keyParts[1];
+
+        console.log(`Scheduled cache refresh for person: ${personId} with priority: ${priority}`);
+
+        // TODO: Integrate with DataRefreshScheduler when available
+        // For now, just log the scheduling request
+      } else {
+        console.log(`Scheduled cache refresh for key: ${key} with priority: ${priority}`);
+      }
+    } catch (error) {
+      console.error(`Failed to schedule cache refresh for key ${key}:`, error);
+      // Fall back to logging
+      console.log(`Scheduled cache refresh for key: ${key} with priority: ${priority}`);
+    }
   }
 
   /**
@@ -441,5 +575,29 @@ export class CacheManager {
   }
 }
 
-// Singleton instance
+/**
+ * Singleton instance of CacheManager
+ * 
+ * Features:
+ * - Redis-first caching with MongoDB fallback
+ * - Automatic cache warming and expiration
+ * - Pattern-based and tag-based invalidation
+ * - Performance monitoring and statistics
+ * - Health checking for both Redis and MongoDB
+ * - Configurable TTL and priority levels
+ * 
+ * Usage:
+ * ```typescript
+ * import { cacheManager } from './services/CacheManager';
+ * 
+ * // Store data
+ * await cacheManager.set('user:123', userData, { ttl: 3600, tags: ['user'] });
+ * 
+ * // Retrieve data
+ * const user = await cacheManager.get<UserData>('user:123');
+ * 
+ * // Invalidate by pattern
+ * await cacheManager.invalidatePattern('user:*');
+ * ```
+ */
 export const cacheManager = new CacheManager();

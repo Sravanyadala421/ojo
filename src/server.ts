@@ -45,7 +45,7 @@ class Server {
       });
     }));
 
-    // API routes will be added here
+    // API routes
     this.app.get('/api', (req: Request, res: Response) => {
       res.json({
         message: 'KnowIt API Server',
@@ -53,6 +53,22 @@ class Server {
         timestamp: new Date().toISOString(),
       });
     });
+
+    // Authentication routes
+    const authRoutes = require('./routes/auth').default;
+    this.app.use('/api/auth', authRoutes);
+
+    // User management routes
+    const userRoutes = require('./routes/user').default;
+    this.app.use('/api/user', userRoutes);
+
+    // Search routes
+    const searchRoutes = require('./routes/search').default;
+    this.app.use('/api/search', searchRoutes);
+
+    // Cache management routes
+    const cacheRoutes = require('./routes/cache').default;
+    this.app.use('/api/cache', cacheRoutes);
   }
 
   private initializeErrorHandling(): void {

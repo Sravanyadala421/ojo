@@ -321,16 +321,14 @@ const PersonProfileSchema = new Schema<IPersonProfile>({
     type: String, 
     required: true, 
     unique: true, 
-    trim: true,
-    index: true
+    trim: true
   },
   slug: { 
     type: String, 
     required: true, 
     unique: true, 
     trim: true,
-    lowercase: true,
-    index: true
+    lowercase: true
   },
   
   // Biographical information
@@ -377,8 +375,28 @@ const PersonProfileSchema = new Schema<IPersonProfile>({
 });
 
 // Indexes for search optimization and performance
-PersonProfileSchema.index({ 'biographical.fullName': 'text', 'biographical.aliases': 'text', searchKeywords: 'text' });
+PersonProfileSchema.index({ 
+  'biographical.fullName': 'text', 
+  'biographical.aliases': 'text', 
+  'biographical.occupation': 'text',
+  'biographical.currentRole': 'text',
+  'biographical.biography': 'text',
+  searchKeywords: 'text' 
+}, {
+  weights: {
+    'biographical.fullName': 10,
+    'biographical.aliases': 8,
+    'biographical.occupation': 5,
+    'biographical.currentRole': 5,
+    'biographical.biography': 2,
+    searchKeywords: 3
+  },
+  name: 'search_text_index'
+});
+
 PersonProfileSchema.index({ 'biographical.fullName': 1 });
+PersonProfileSchema.index({ 'biographical.firstName': 1 });
+PersonProfileSchema.index({ 'biographical.lastName': 1 });
 PersonProfileSchema.index({ slug: 1 });
 PersonProfileSchema.index({ personId: 1 });
 PersonProfileSchema.index({ popularityScore: -1 });
@@ -394,6 +412,21 @@ PersonProfileSchema.index({ updatedAt: -1 });
 PersonProfileSchema.index({ isActive: 1, isPublic: 1 });
 PersonProfileSchema.index({ popularityScore: -1, viewCount: -1 });
 PersonProfileSchema.index({ 'biographical.fullName': 1, isActive: 1 });
+PersonProfileSchema.index({ 'biographical.fullName': 1, isActive: 1, isPublic: 1 });
+
+// Fuzzy search indexes
+PersonProfileSchema.index({ 'biographical.fullName': 1, popularityScore: -1 });
+PersonProfileSchema.index({ 'biographical.aliases': 1, popularityScore: -1 });
+PersonProfileSchema.index({ searchKeywords: 1, popularityScore: -1 });
+
+// Auto-complete indexes for search suggestions
+PersonProfileSchema.index({ 'biographical.fullName': 1, 'biographical.occupation': 1 });
+PersonProfileSchema.index({ 'career.company': 1 });
+PersonProfileSchema.index({ 'education.institution': 1 });
+
+// Additional search performance indexes
+PersonProfileSchema.index({ 'biographical.fullName': 1, popularityScore: -1, isActive: 1, isPublic: 1 });
+PersonProfileSchema.index({ searchKeywords: 1, popularityScore: -1, isActive: 1, isPublic: 1 });
 
 // Pre-save middleware for data validation and processing
 PersonProfileSchema.pre('save', function(next) {

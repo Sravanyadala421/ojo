@@ -216,7 +216,7 @@ UserSchema.virtual('profile.fullName').get(function() {
 });
 
 // Virtual for account lock status
-UserSchema.virtual('isLocked').get(function() {
+UserSchema.virtual('isAccountLocked').get(function() {
   return !!(this.lockUntil && this.lockUntil > new Date());
 });
 

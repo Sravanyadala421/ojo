@@ -190,7 +190,7 @@ SearchHistorySchema.pre('save', function(next) {
 
 // Instance methods
 SearchHistorySchema.methods.markResultClicked = function(personId: string): Promise<ISearchHistory> {
-  const result = this.results.find(r => r.personId === personId);
+  const result = this.results.find((r: any) => r.personId === personId);
   if (result && !result.clicked) {
     result.clicked = true;
     result.clickedAt = new Date();
